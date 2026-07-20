@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartPOS - Supermarket Billing System</title>
+    <!-- Google Fonts: Inter for UI, JetBrains Mono for Receipts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Main Style Sheet -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Toast Notification Area -->
+        <div id="toast-container" class="toast-container"></div>
+
+        <!-- Sidebar / Header -->
+        <header class="app-header">
+            <div class="logo-area">
+                <i class="fa-solid fa-cart-shopping logo-icon"></i>
+                <div>
+                    <h1>SmartPOS</h1>
+                    <span class="sub-title">Supermarket Terminal</span>
+                </div>
+            </div>
+            <div class="header-nav">
+                <button id="view-terminal-btn" class="btn btn-secondary btn-sm active-nav-btn">
+                    <i class="fa-solid fa-cash-register"></i> Terminal
+                </button>
+                <button id="view-reports-btn" class="btn btn-secondary btn-sm">
+                    <i class="fa-solid fa-chart-line"></i> Sales Report
+                </button>
+                <button id="view-products-btn" class="btn btn-secondary btn-sm" style="display: none;">
+                    <i class="fa-solid fa-boxes-stacked"></i> Manage Products
+                </button>
+            </div>
+            <div class="system-status">
+                <span class="user-badge" id="user-badge" style="display: none;">
+                    <i class="fa-solid fa-user-tie"></i> <span id="username-display"></span> (<span id="role-display"></span>)
+                </span>
+                <button id="logout-btn" class="btn btn-danger btn-sm" style="display: none; margin-left: 8px;">
+                    <i class="fa-solid fa-right-from-bracket"></i> Logout
+                </button>
+                <span class="status-indicator connected" id="db-status-indicator">
+                    <span class="dot"></span>
+                    <span class="status-text">MySQL Active</span>
+                </span>
+                <span class="status-indicator" id="scanner-status-indicator">
+                    <span class="dot"></span>
+                    <span class="status-text" id="scanner-status-text">Scanner Off</span>
+                </span>
+            </div>
+        </header>
+
+        <!-- Main Terminal Dashboard -->
+        <div id="terminal-view">
+        <main class="dashboard-grid">
+            
+            <!-- Left Side: Scanner & Barcode Actions -->
+            <section class="control-panel">
+                <!-- Scanner Card -->
+                <div class="card scanner-card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-camera"></i> Live Barcode Scanner</h2>
+                        <button id="toggle-scanner-btn" class="btn btn-secondary btn-sm">
+                            <i class="fa-solid fa-play"></i> Start Camera
+                        </button>
+                    </div>
+                    <div class="scanner-viewport-wrapper">
+                        <div id="interactive" class="viewport">
+                            <div class="scanner-placeholder" id="scanner-placeholder">
+                                <i class="fa-solid fa-video-slash placeholder-icon"></i>
+                                <p>Camera is turned off</p>
+                                <p class="text-hint">Click "Start Camera" to scan barcodes live</p>
+                            </div>
+                            <div class="scanner-laser" id="scanner-laser" style="display: none;"></div>
+                            <!-- Live Scanning... Status Overlay Indicator -->
+                            <div class="scanner-scanning-indicator" id="scanner-scanning-indicator" style="display: none;">
+                                <span class="scanning-dot"></span>
+                                <span class="scanning-text">Scanning...</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="scanner-controls-footer">
+                        <span class="scanner-cooldown-badge" id="cooldown-badge" style="display: none;">
+                            <i class="fa-solid fa-spinner fa-spin"></i> Processing Cooldown...
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Manual Input Card -->
+                <div class="card manual-input-card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-keyboard"></i> Manual Barcode Entry</h2>
+                    </div>
+                    <div class="card-body">
+                        <!-- Product Search Area -->
+                        <div class="search-section">
+                            <div class="form-group">
+                                <label for="product-search-input">Search by Product Name</label>
+                                <div class="search-input-wrapper">
+                                    <input type="text" id="product-search-input" placeholder="e.g. Milk, Bread, Yogurt" autocomplete="off">
+                                    <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                                    <div id="search-dropdown" class="search-dropdown" style="display: none;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="divider-text">OR</div>
+
+                        <form id="manual-lookup-form" class="input-group-form">
+                            <div class="form-row">
+                                <div class="form-group flex-2">
+                                    <label for="manual-barcode">Barcode Number</label>
+                                    <input type="text" id="manual-barcode" placeholder="e.g. 4006381333931" autocomplete="off" required>
+                                </div>
+                                <div class="form-group flex-1">
+                                    <label for="manual-qty">Qty</label>
+                                    <input type="number" id="manual-qty" min="1" value="1" required>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block">
+                                <i class="fa-solid fa-plus"></i> Find & Add Item
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Side: Running Cart -->
+            <section class="cart-panel">
+                <div class="card cart-card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-cart-flatbed"></i> Current Cart</h2>
+                        <button id="clear-cart-btn" class="btn btn-danger btn-sm" disabled>
+                            <i class="fa-solid fa-trash-can"></i> Clear Cart
+                        </button>
+                    </div>
+                    <div class="cart-table-wrapper">
+                        <table class="cart-table" id="cart-table">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th>Barcode</th>
+                                    <th>Price</th>
+                                    <th>Quantity</th>
+                                    <th>Total</th>
+                                    <th class="text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cart-items-body">
+                                <!-- Dynamic rows go here -->
+                                <tr id="empty-cart-row">
+                                    <td colspan="6" class="empty-message-cell">
+                                        <i class="fa-solid fa-box-open empty-icon"></i>
+                                        <p>Cart is currently empty.</p>
+                                        <p class="sub-text">Scan a barcode or search manually to add items.</p>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Cart Summary Area -->
+                    <div class="cart-summary-footer">
+                        <!-- Dynamic Discount Tier Hint -->
+                        <div id="discount-hint-row" style="text-align: right; font-size: 0.85rem; font-weight: 600; color: var(--primary-color); margin-bottom: 12px; display: none;"></div>
+
+                        <div class="summary-breakdown">
+                            <div class="summary-line">
+                                <span>Subtotal</span>
+                                <span id="summary-subtotal">₹0.00</span>
+                            </div>
+                            <div class="summary-line" id="summary-discount-row" style="display: none;">
+                                <span id="summary-discount-label">Discount</span>
+                                <span id="summary-discount">-₹0.00</span>
+                            </div>
+                            <div class="summary-line">
+                                <span>Sales Tax (5.0%)</span>
+                                <span id="summary-tax">₹0.00</span>
+                            </div>
+                            <hr class="summary-divider">
+                            <div class="summary-line total-line">
+                                <span>Total Amount</span>
+                                <span id="summary-total">₹0.00</span>
+                            </div>
+                        </div>
+                        <button id="checkout-btn" class="btn btn-accent btn-block btn-lg" disabled>
+                            <i class="fa-solid fa-cash-register"></i> Proceed to Checkout
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </main>
+        </div>
+
+        <!-- Reports Dashboard Layout -->
+        <div id="reports-view" style="display: none;">
+            <main class="reports-container">
+                <div class="reports-header-row">
+                    <h2><i class="fa-solid fa-chart-line"></i> Daily Sales Performance</h2>
+                    <button id="refresh-reports-btn" class="btn btn-secondary btn-sm">
+                        <i class="fa-solid fa-arrows-rotate"></i> Refresh Report
+                    </button>
+                </div>
+
+                <!-- Summary KPI Cards -->
+                <div class="reports-summary-cards">
+                    <div class="kpi-card">
+                        <div class="kpi-icon-wrapper">
+                            <i class="fa-solid fa-sack-dollar"></i>
+                        </div>
+                        <div class="kpi-details">
+                            <span class="kpi-label">Today's Revenue</span>
+                            <h3 class="kpi-value" id="report-today-revenue">₹0.00</h3>
+                        </div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon-wrapper">
+                            <i class="fa-solid fa-receipt"></i>
+                        </div>
+                        <div class="kpi-details">
+                            <span class="kpi-label">Today's Transactions</span>
+                            <h3 class="kpi-value" id="report-today-tx-count">0</h3>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Two Column Layout: Today's Transactions Table & Top Products List -->
+                <div class="reports-grid">
+                    <!-- Left: Today's Transactions -->
+                    <div class="card reports-table-card">
+                        <div class="card-header">
+                            <h2><i class="fa-solid fa-clock-rotate-left"></i> Today's Transactions</h2>
+                        </div>
+                        <div class="reports-table-wrapper">
+                            <table class="reports-table">
+                                <thead>
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Transaction ID</th>
+                                        <th class="text-right">Items Count</th>
+                                        <th class="text-right">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reports-tx-tbody">
+                                    <!-- Dynamic rows loaded here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Right: Top Products -->
+                    <div class="card top-products-card">
+                        <div class="card-header">
+                            <h2><i class="fa-solid fa-ranking-star"></i> Top Selling Products (Today)</h2>
+                        </div>
+                        <div class="top-products-list-wrapper">
+                            <ul class="top-products-list" id="report-top-products-list">
+                                <!-- Dynamic items loaded here -->
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Full Transaction History (Paginated) -->
+                <div class="card history-card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-history"></i> All Past Transactions (History)</h2>
+                    </div>
+                    <div class="reports-table-wrapper">
+                        <table class="reports-table">
+                            <thead>
+                                <tr>
+                                    <th>Date & Time</th>
+                                    <th>Transaction ID</th>
+                                    <th class="text-right">Items Count</th>
+                                    <th class="text-right">Subtotal</th>
+                                    <th class="text-right">Tax</th>
+                                    <th class="text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-tx-tbody">
+                                <!-- Dynamic rows loaded here -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="pagination-controls">
+                        <button id="prev-page-btn" class="btn btn-secondary btn-sm" disabled>
+                            <i class="fa-solid fa-chevron-left"></i> Prev
+                        </button>
+                        <span id="page-info-text">Page 1 of 1</span>
+                        <button id="next-page-btn" class="btn btn-secondary btn-sm" disabled>
+                            Next <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- Manage Products View Container -->
+        <div id="products-view" style="display: none;">
+            <main class="reports-container">
+                <div class="reports-header-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+                    <h2><i class="fa-solid fa-boxes-stacked"></i> Product Inventory Management</h2>
+                    <button id="add-product-btn" class="btn btn-primary btn-sm">
+                        <i class="fa-solid fa-plus"></i> Add New Product
+                    </button>
+                </div>
+                
+                <div class="card" style="padding: 20px; border: 2px solid var(--border-color); border-radius: var(--border-radius-lg); box-shadow: 0 10px 25px rgba(21, 128, 61, 0.05); background: var(--bg-card);">
+                    <div style="overflow-x: auto;">
+                        <table class="reports-table" style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr style="border-bottom: 2px solid var(--border-color);">
+                                    <th style="text-align: left; padding: 12px; font-weight: 700; color: var(--primary-color);">Barcode</th>
+                                    <th style="text-align: left; padding: 12px; font-weight: 700; color: var(--primary-color);">Product Name</th>
+                                    <th style="text-align: right; padding: 12px; font-weight: 700; color: var(--primary-color);">Price</th>
+                                    <th style="text-align: right; padding: 12px; font-weight: 700; color: var(--primary-color);">Stock Level</th>
+                                    <th style="text-align: center; padding: 12px; font-weight: 700; color: var(--primary-color);">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="products-table-body">
+                                <!-- Dynamic product inventory rows go here -->
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- Pagination controls for product list -->
+                    <div class="pagination-row" style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color);">
+                        <button id="products-prev-btn" class="btn btn-secondary btn-sm" disabled><i class="fa-solid fa-chevron-left"></i> Previous</button>
+                        <span id="products-page-info" style="font-weight: 600; font-size: 0.9rem;">Page 1 of 1</span>
+                        <button id="products-next-btn" class="btn btn-secondary btn-sm" disabled>Next <i class="fa-solid fa-chevron-right"></i></button>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Receipt / Checkout Modal -->
+    <div class="modal-overlay" id="receipt-modal" style="display: none;">
+        <div class="modal-content">
+            <!-- Simulated Paper Receipt -->
+            <div class="receipt-paper">
+                <div class="receipt-header">
+                    <h3 class="receipt-store-name">SMARTPOS SUPERMARKET</h3>
+                    <p class="receipt-meta">Store #4023 | Register #1</p>
+                    <p class="receipt-meta" id="receipt-date-time">02/07/2026 12:00 PM</p>
+                    <p class="receipt-meta" id="receipt-tx-number">TXN: 9482710384</p>
+                </div>
+                
+                <div class="receipt-divider">================================</div>
+                
+                <table class="receipt-items-table">
+                    <thead>
+                        <tr>
+                            <th class="text-left">Item</th>
+                            <th class="text-right">Qty</th>
+                            <th class="text-right">Price</th>
+                            <th class="text-right">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody id="receipt-items-body">
+                        <!-- Dynamic items loaded post checkout -->
+                    </tbody>
+                </table>
+                
+                <div class="receipt-divider">--------------------------------</div>
+                
+                <div class="receipt-summary">
+                    <div class="receipt-summary-line">
+                        <span>SUBTOTAL</span>
+                        <span id="receipt-subtotal">₹0.00</span>
+                    </div>
+                    <div class="receipt-summary-line" id="receipt-discount-row" style="display: none;">
+                        <span id="receipt-discount-label">DISCOUNT</span>
+                        <span id="receipt-discount">-₹0.00</span>
+                    </div>
+                    <div class="receipt-summary-line">
+                        <span>TAX (5%)</span>
+                        <span id="receipt-tax">₹0.00</span>
+                    </div>
+                    <div class="receipt-summary-line receipt-grand-total">
+                        <span>TOTAL</span>
+                        <span id="receipt-total">₹0.00</span>
+                    </div>
+                </div>
+                
+                <div class="receipt-divider">================================</div>
+                
+                <div class="receipt-footer">
+                    <p class="barcode-font">*9482710384*</p>
+                    <p>THANK YOU FOR SHOPPING WITH US!</p>
+                    <p>PLEASE KEEP YOUR RECEIPT</p>
+                </div>
+            </div>
+
+            <!-- Modal Action Buttons -->
+            <div class="modal-actions">
+                <button id="print-receipt-btn" class="btn btn-secondary">
+                    <i class="fa-solid fa-print"></i> Print Receipt
+                </button>
+                <button id="close-modal-btn" class="btn btn-primary">
+                    <i class="fa-solid fa-circle-check"></i> New Transaction
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Product Form Modal -->
+    <div class="modal-overlay" id="product-modal" style="display: none;">
+        <div class="modal-content" style="max-width: 450px;">
+            <div class="modal-header-row" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 15px; margin-bottom: 20px;">
+                <h3 id="product-modal-title" style="color: var(--primary-color); font-weight: 700; font-size: 1.3rem;"><i class="fa-solid fa-box"></i> Add Product</h3>
+                <button type="button" id="close-product-modal-btn" class="btn-icon-danger" style="border: none; background: transparent; font-size: 1.2rem; cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="product-form">
+                <div class="form-group" style="margin-bottom: 15px;">
+                    <label for="product-barcode-input" style="display: block; font-weight: 600; margin-bottom: 8px;">Barcode</label>
+                    <input type="text" id="product-barcode-input" required placeholder="e.g. 4006381333931" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--border-radius-md); background: var(--bg-input); color: var(--text-primary); font-family: var(--font-ui);">
+                </div>
+                <div class="form-group" style="margin-bottom: 15px;">
+                    <label for="product-name-input" style="display: block; font-weight: 600; margin-bottom: 8px;">Product Name</label>
+                    <input type="text" id="product-name-input" required placeholder="e.g. Organic Whole Milk" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--border-radius-md); background: var(--bg-input); color: var(--text-primary); font-family: var(--font-ui);">
+                </div>
+                <div class="form-group" style="margin-bottom: 15px;">
+                    <label for="product-price-input" style="display: block; font-weight: 600; margin-bottom: 8px;">Price (₹)</label>
+                    <input type="number" id="product-price-input" min="0.01" step="0.01" required placeholder="e.g. 2.49" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--border-radius-md); background: var(--bg-input); color: var(--text-primary); font-family: var(--font-ui);">
+                </div>
+                <div class="form-group" style="margin-bottom: 25px;">
+                    <label for="product-stock-input" style="display: block; font-weight: 600; margin-bottom: 8px;">Stock Qty</label>
+                    <input type="number" id="product-stock-input" min="0" required placeholder="e.g. 50" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--border-radius-md); background: var(--bg-input); color: var(--text-primary); font-family: var(--font-ui);">
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" style="padding: 12px;">
+                    <i class="fa-solid fa-save"></i> Save Product
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Login Screen Overlay -->
+    <div class="login-overlay" id="login-overlay" style="display: flex;">
+        <!-- Login Card -->
+        <div class="login-card" id="login-card">
+            <div class="login-logo">
+                <i class="fa-solid fa-cart-shopping logo-icon" style="font-size: 3.5rem; color: var(--primary-color);"></i>
+                <h2 style="margin-top: 15px;">SmartPOS</h2>
+                <span class="sub-title" style="font-size: 0.8rem; letter-spacing: 1px;">Supermarket Terminal Login</span>
+            </div>
+            <form id="login-form">
+                <div class="form-group" style="margin-bottom: 20px;">
+                    <label for="login-username" style="display: block; font-weight: 600; margin-bottom: 8px;">Username</label>
+                    <input type="text" id="login-username" placeholder="Enter username" required autocomplete="username" style="width: 100%; padding: 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius-md); font-size: 1rem; outline: none; background: var(--bg-input); color: var(--text-primary);">
+                </div>
+                <div class="form-group" style="margin-bottom: 10px;">
+                    <label for="login-password" style="display: block; font-weight: 600; margin-bottom: 8px;">Password</label>
+                    <input type="password" id="login-password" placeholder="Enter password" required autocomplete="current-password" style="width: 100%; padding: 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius-md); font-size: 1rem; outline: none; background: var(--bg-input); color: var(--text-primary);">
+                </div>
+                <div style="text-align: right; margin-bottom: 20px;">
+                    <a href="#" id="forgot-password-link" style="color: var(--primary-color); font-size: 0.85rem; font-weight: 600; text-decoration: none;">Forgot Password?</a>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" style="padding: 14px;">
+                    <i class="fa-solid fa-right-to-bracket"></i> Login to Terminal
+                </button>
+            </form>
+        </div>
+
+        <!-- Forgot Password Card -->
+        <div class="login-card" id="forgot-password-card" style="display: none;">
+            <div class="login-logo">
+                <i class="fa-solid fa-envelope logo-icon" style="font-size: 3.5rem; color: var(--primary-color);"></i>
+                <h2 style="margin-top: 15px;">SmartPOS</h2>
+                <span class="sub-title" style="font-size: 0.8rem; letter-spacing: 1px;">Request Password Reset</span>
+            </div>
+            <form id="forgot-password-form">
+                <div class="form-group" style="margin-bottom: 25px;">
+                    <label for="forgot-username" style="display: block; font-weight: 600; margin-bottom: 8px;">Username</label>
+                    <input type="text" id="forgot-username" placeholder="Enter your username" required style="width: 100%; padding: 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius-md); font-size: 1rem; outline: none; background: var(--bg-input); color: var(--text-primary);">
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" style="padding: 14px; margin-bottom: 15px;">
+                    <i class="fa-solid fa-paper-plane"></i> Send Reset Link
+                </button>
+                <div style="text-align: center;">
+                    <a href="#" id="back-to-login-link" style="color: var(--primary-color); font-size: 0.9rem; font-weight: 600; text-decoration: none;">Back to Login</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- QuaggaJS Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+    <!-- App Logic Script -->
+    <script src="script.js"></script>
+</body>
+</html>
